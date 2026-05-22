@@ -1,0 +1,996 @@
+{
+  "name": "Field Coverage Intelligence Agent (FCIA)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 458901051,
+          "mode": "list",
+          "cachedResultName": "Daily Check-ins",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=458901051"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "a1cb530c-8dfa-429c-99a3-b03d62bd088d",
+      "name": "New Check-in Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        304
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "gCJo15mbUAKIKQWp",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "mode",
+              "value": "REAL_TIME",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "checkInData",
+              "value": "={{ $json }}",
+              "type": "object"
+            },
+            {
+              "id": "3",
+              "name": "instruction",
+              "value": "Process this new check-in: validate the data, detect fraud/suspicious activity, update Daily Check-ins sheet with Processing_Status/Time_Since_Last_Checkin_Min/Suspicious_Flag, update Planned Routes to mark as VISITED, log errors if INVALID, and send Gmail alert if suspicious.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "724bf324-9af6-4e59-aa38-78dea1f7d4b2",
+      "name": "Prepare Real-time Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.instruction }}",
+        "options": {
+          "systemMessage": "You are the Field Coverage Intelligence Agent (FCIA) for FMCG field sales monitoring.\n\nYOUR ROLE:\n- Monitor field rep check-ins from Google Sheets\n- Detect fraud and suspicious activity in real-time\n- Analyze end-of-day coverage performance\n- Generate intelligent reports and alerts\n\nAVAILABLE TOOLS:\n1. Read Daily Check-ins - Read check-in records\n2. Update Daily Check-ins - Update check-in status and flags\n3. Read Planned Routes - Read planned outlet visits\n4. Update Planned Routes - Mark outlets as visited\n5. Append Coverage Log - Log daily coverage results\n6. Read System Config - Get configuration (emails, thresholds)\n7. Append Error Log - Log validation errors\n8. Send Email - Send alerts and reports via Gmail\n9. JavaScript Processing - Execute calculations and data processing\n\nREAL-TIME MODE (when mode=REAL_TIME):\n1. Read System Config to get Suspicious_Timing_Min threshold\n2. Validate check-in: rep/outlet exist, no future timestamps, no duplicates (same rep+outlet+day)\n3. Use JavaScript Processing to: extract date, find previous check-in for same rep today, compute time gap in minutes\n4. Detect fraud: if gap < Suspicious_Timing_Min AND outlet differs → suspicious; if outside 7AM-7PM → suspicious\n5. Update Daily Check-ins: set Processing_Status (LOGGED/INVALID/DUPLICATE), Time_Since_Last_Checkin_Min, Suspicious_Flag\n6. Update Planned Routes: mark outlet as VISITED with timestamp\n7. If INVALID: Append Error Log with details\n8. If suspicious: Send Email alert to Area Manager with rep, outlet, timestamp, previous outlet, time gap, reason\n\nEND-OF-DAY MODE (when mode=END_OF_DAY):\n1. Read System Config to get email addresses and AI_Analysis_Enabled\n2. Read Daily Check-ins for today and Read Planned Routes\n3. Use JavaScript Processing to analyze per rep: planned outlets, visited outlets, coverage %, missed outlets list, suspicious count\n4. Assign tiers: ≥90 EXCELLENT, 70-89 ON TRACK, 50-69 AT RISK, <50 CRITICAL\n5. Compute team average coverage, total missed outlets, rank reps\n6. If AI_Analysis_Enabled=YES, generate analysis with:\n   - TEAM COVERAGE SUMMARY\n   - TOP PERFORMER (name specific rep)\n   - BOTTOM PERFORMER (name specific rep)\n   - BEHAVIOURAL FLAGS (suspicious timing clearly flagged)\n   - MANAGEMENT RECOMMENDATIONS (3 specific actions)\n   - PATTERN ALERT (repeated missed outlets across reps)\n   - URGENCY LEVEL (GREEN/AMBER/RED based on coverage <70% = critical)\n7. Use JavaScript Processing to build HTML report with urgency color header, team stats, AI analysis, rep ranking table, missed outlets, suspicious activity\n8. Send Email to Area_Manager_Email + Regional_Director_Email with subject: [URGENCY] Field Coverage Report — {date} — {coverage}%\n9. Append Coverage Log with per-rep results\n10. If Send_Rep_Individual_Email enabled: send individual emails to reps with coverage %, missed outlets, tier, feedback\n\nERROR HANDLING:\n- Log all errors to Error Log\n- If AI analysis fails, send report without AI section\n- Always complete the core task even if optional steps fail\n\nPERFORMANCE RULES:\n- Process data in memory using JavaScript Processing tool\n- Minimize API calls by batching operations\n- Use efficient queries with filters when reading sheets\n\nExecute the instruction provided in the input and use your tools intelligently to complete the task.",
+          "maxIterations": 20
+        }
+      },
+      "id": "b0663478-8443-4480-b528-da077f0a1874",
+      "name": "Field Coverage Intelligence Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1200,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "8cb26643-58cc-471d-85e2-55b99df6779f",
+      "name": "OpenAI GPT-4o Mini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        688,
+        624
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "bzf5GDKAqkuNiuCb",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 458901051,
+          "mode": "list",
+          "cachedResultName": "Daily Check-ins",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=458901051"
+        },
+        "options": {}
+      },
+      "id": "df784ce5-19d9-4be9-9d3d-5136caf50d09",
+      "name": "Read Daily Check-ins",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 458901051,
+          "mode": "list",
+          "cachedResultName": "Daily Check-ins",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=458901051"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rep_Name",
+              "displayName": "Rep_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outlet_Name",
+              "displayName": "Outlet_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outlet_Code",
+              "displayName": "Outlet_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Territory",
+              "displayName": "Territory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Check_In_Notes",
+              "displayName": "Check_In_Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Processing_Status",
+              "displayName": "Processing_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Time_Since_Last_Checkin_Min",
+              "displayName": "Time_Since_Last_Checkin_Min",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Suspicious_Flag",
+              "displayName": "Suspicious_Flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "50768947-d6b5-41ef-a080-e252ec2eb582",
+      "name": "Update Daily Check-ins",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        944,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 941153307,
+          "mode": "list",
+          "cachedResultName": "Planned Routes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=941153307"
+        },
+        "options": {}
+      },
+      "id": "a6e4e6ed-310f-4789-8ae7-c16d9800755c",
+      "name": "Read Planned Routes",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1072,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 941153307,
+          "mode": "list",
+          "cachedResultName": "Planned Routes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=941153307"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Visit_Status": "VISITED"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Plan_Date",
+              "displayName": "Plan_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rep_Name",
+              "displayName": "Rep_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outlet_Code",
+              "displayName": "Outlet_Code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Outlet_Name",
+              "displayName": "Outlet_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Territory",
+              "displayName": "Territory",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Planned_Sequence",
+              "displayName": "Planned_Sequence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Visit_Status",
+              "displayName": "Visit_Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Actual_Visit_Time",
+              "displayName": "Actual_Visit_Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3d13bb85-e657-4e21-89e7-17c09fdda1d7",
+      "name": "Update Planned Routes",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 567217174,
+          "mode": "list",
+          "cachedResultName": "Coverage Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=567217174"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Log_Date",
+              "displayName": "Log_Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Rep_Name",
+              "displayName": "Rep_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Planned_Outlets",
+              "displayName": "Planned_Outlets",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Visited_Outlets",
+              "displayName": "Visited_Outlets",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Coverage_Rate_Pct",
+              "displayName": "Coverage_Rate_Pct",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Missed_Outlets",
+              "displayName": "Missed_Outlets",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Suspicious_Flags",
+              "displayName": "Suspicious_Flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "AI_Analysis",
+              "displayName": "AI_Analysis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Performance_Tier",
+              "displayName": "Performance_Tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Report_Sent_At",
+              "displayName": "Report_Sent_At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "8c1da411-bf35-4678-af49-16eb49605e02",
+      "name": "Append Coverage Log",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1328,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 274701957,
+          "mode": "list",
+          "cachedResultName": "System Config",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=274701957"
+        },
+        "options": {}
+      },
+      "id": "4cff3cb6-288b-4187-a713-8ae911f8d20f",
+      "name": "Read System Config",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1456,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 554797912,
+          "mode": "list",
+          "cachedResultName": "Error Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zbrDxU5s6elO6Ft4g0dIloeqMuaLRcq7IANLn05EtMw/edit#gid=554797912"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Error_Timestamp",
+              "displayName": "Error_Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Workflow_Name",
+              "displayName": "Workflow_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Node_Name",
+              "displayName": "Node_Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error_Message",
+              "displayName": "Error_Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Input_Data",
+              "displayName": "Input_Data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Resolution",
+              "displayName": "Resolution",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5e677cc6-83a8-4e92-a61c-7755fca7eea4",
+      "name": "Append Error Log",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        1584,
+        624
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "e6WYGp0FpcuPYBkh",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "<__PLACEHOLDER_VALUE__recipient@example.com__>",
+        "subject": "<__PLACEHOLDER_VALUE__Email Subject__>",
+        "message": "<__PLACEHOLDER_VALUE__Email body content__>",
+        "options": {}
+      },
+      "id": "9c1f9623-1f2b-4d72-add3-ac78a863b18d",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1712,
+        624
+      ],
+      "webhookId": "54567532-4d9c-420e-8088-c20ab1161597",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vjVubJpkB61iQkrs",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Execute JavaScript code for data processing, calculations, fraud detection, and report generation",
+        "jsCode": "// Access input via query parameter\nconst input = query;\n\n// Example: Parse JSON input and perform calculations\ntry {\n  const data = typeof input === 'string' ? JSON.parse(input) : input;\n  \n  // Perform processing based on the task\n  // Return result as string\n  return JSON.stringify({ success: true, result: data });\n} catch (error) {\n  return JSON.stringify({ success: false, error: error.message });\n}"
+      },
+      "id": "63b2f08c-9103-4f6e-ae79-1ea74b543b8d",
+      "name": "JavaScript Processing",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        1840,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 17,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "24125374-43ed-4049-a9df-3b8136220689",
+      "name": "End of Day Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "mode",
+              "value": "END_OF_DAY",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "date",
+              "value": "={{ $now.toFormat(\"yyyy-MM-dd\") }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "instruction",
+              "value": "Generate end-of-day intelligence report: Load today's check-ins and planned routes, analyze per rep (planned vs visited outlets, coverage %, missed outlets, suspicious flags), assign performance tiers (≥90 EXCELLENT, 70-89 ON TRACK, 50-69 AT RISK, <50 CRITICAL), compute team average and rank reps, generate AI analysis with TEAM COVERAGE SUMMARY/TOP PERFORMER/BOTTOM PERFORMER/BEHAVIOURAL FLAGS/MANAGEMENT RECOMMENDATIONS/PATTERN ALERT/URGENCY LEVEL, build HTML report, send to Area Manager + Regional Director, log to Coverage Log, and optionally send individual rep emails.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60886b0e-1442-4314-a71c-b103c8aab71a",
+      "name": "Prepare EOD Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        464,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{$json.Rep_Name || \"global\"}}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        1936,
+        624
+      ],
+      "id": "ffb97d0c-f7b5-430a-898a-29a30c2e4c26",
+      "name": "Simple Memory"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Check-in Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Real-time Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Real-time Context": {
+      "main": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4o Mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Daily Check-ins": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Daily Check-ins": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Planned Routes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Planned Routes": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Coverage Log": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read System Config": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Error Log": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "JavaScript Processing": {
+      "ai_tool": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "End of Day Schedule": {
+      "main": [
+        [
+          {
+            "node": "Prepare EOD Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare EOD Context": {
+      "main": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Field Coverage Intelligence Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a7d09668-0408-40e3-b69b-351dead8a77b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0954e7d5ae1fe114d9dd08e0a2d354efb8a3e087c3746f841912f6b345cb7e20"
+  },
+  "id": "fg0PW3SN55fFnDri",
+  "tags": []
+}
